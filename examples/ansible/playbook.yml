@@ -1,0 +1,29 @@
+# Committed Ansible playbook that Driftwatch treats as the source of truth for
+# host-level configuration. Driftwatch maps recognized module tasks (service,
+# package, file, user, ...) into comparable resources.
+---
+- name: Base server configuration
+  hosts: all
+  become: true
+  tasks:
+    - name: Ensure nginx is running and enabled
+      service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Ensure the app service is running
+      service:
+        name: driftwatch-app
+        state: started
+        enabled: true
+
+    - name: Install required packages
+      package:
+        name: curl
+        state: present
+
+    - name: Ensure config directory exists
+      file:
+        path: /etc/driftwatch
+        state: directory

@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: true
+
+      - name: Verify go.mod is tidy
+        run: |
+          go mod download
+          go mod verify
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build -v ./...
+
+      - name: Test (race + coverage)
+        run: go test -race -coverprofile=coverage.txt -covermode=atomic ./...
+
+      - name: Smoke test - driftwatch check detects seeded drift
+        run: |
+          go build -o driftwatch ./cmd/driftwatch
+          # The bundled example state intentionally drifts from the committed
+          # IaC, so `check` must exit non-zero. Invert the status to assert it.
+          if ./driftwatch check -config driftwatch.yaml; then
+            echo "expected drift to be detected (non-zero exit)"; exit 1
+          else
+            echo "drift correctly detected"
+          fi
+          ./driftwatch version
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "The following files are not gofmt-formatted:"; echo "$unformatted"; exit 1
+          fi
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t driftwatch:ci .

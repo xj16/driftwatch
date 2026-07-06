@@ -1,0 +1,35 @@
+# Binaries and build output
+/driftwatch
+/driftwatch.exe
+bin/
+dist/
+build/
+target/
+obj/
+
+# Go
+*.test
+*.out
+coverage.txt
+vendor/
+
+# Node (not used, but excluded per repo convention)
+node_modules/
+
+# Python
+__pycache__/
+.venv/
+venv/
+
+# Vagrant
+.vagrant/
+
+# Logs and local drift artifacts
+*.log
+driftwatch-report.diff
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

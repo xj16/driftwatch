@@ -1,0 +1,85 @@
+{
+  "_comment": "Simulated LIVE state read by the local demo provider. It intentionally diverges from examples/terraform + examples/ansible so `driftwatch check` shows real drift: web has been resized (vcpu 2->4), the app_net network was deleted live, an undeclared 'cache' VM appeared, nginx is stopped, and an undeclared redis package exists.",
+  "resources": [
+    {
+      "address": "libvirt_domain.web",
+      "type": "libvirt_domain",
+      "name": "web",
+      "attributes": {
+        "name": "web-server",
+        "vcpu": "4",
+        "memory": "2048",
+        "running": "true"
+      }
+    },
+    {
+      "address": "libvirt_domain.db",
+      "type": "libvirt_domain",
+      "name": "db",
+      "attributes": {
+        "name": "db-server",
+        "vcpu": "4",
+        "memory": "8192",
+        "running": "true"
+      }
+    },
+    {
+      "address": "libvirt_domain.cache",
+      "type": "libvirt_domain",
+      "name": "cache",
+      "attributes": {
+        "name": "cache-server",
+        "vcpu": "1",
+        "memory": "1024",
+        "running": "true"
+      }
+    },
+    {
+      "address": "ansible_service.nginx",
+      "type": "ansible_service",
+      "name": "nginx",
+      "attributes": {
+        "name": "nginx",
+        "state": "stopped",
+        "enabled": "true"
+      }
+    },
+    {
+      "address": "ansible_service.driftwatch-app",
+      "type": "ansible_service",
+      "name": "driftwatch-app",
+      "attributes": {
+        "name": "driftwatch-app",
+        "state": "started",
+        "enabled": "true"
+      }
+    },
+    {
+      "address": "ansible_package.curl",
+      "type": "ansible_package",
+      "name": "curl",
+      "attributes": {
+        "name": "curl",
+        "state": "present"
+      }
+    },
+    {
+      "address": "ansible_package.redis",
+      "type": "ansible_package",
+      "name": "redis",
+      "attributes": {
+        "name": "redis",
+        "state": "present"
+      }
+    },
+    {
+      "address": "ansible_file.etc_driftwatch",
+      "type": "ansible_file",
+      "name": "etc_driftwatch",
+      "attributes": {
+        "path": "/etc/driftwatch",
+        "state": "directory"
+      }
+    }
+  ]
+}

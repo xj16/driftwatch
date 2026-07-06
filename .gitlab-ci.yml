@@ -1,0 +1,46 @@
+# GitLab CI mirror of the GitHub Actions pipeline. Driftwatch opens merge
+# requests on either platform, so it ships CI for both. This pipeline builds,
+# tests, and can run drift detection on a schedule (Settings > CI/CD > Schedules).
+
+stages:
+  - test
+  - build
+  - drift
+
+default:
+  image: golang:1.22
+
+variables:
+  GOFLAGS: "-mod=mod"
+
+vet-test:
+  stage: test
+  script:
+    - go vet ./...
+    - go test -race -coverprofile=coverage.txt -covermode=atomic ./...
+  coverage: '/coverage: \d+\.\d+% of statements/'
+
+gofmt:
+  stage: test
+  script:
+    - test -z "$(gofmt -l .)" || (echo "run gofmt" && gofmt -l . && exit 1)
+
+compile:
+  stage: build
+  script:
+    - go build -o driftwatch ./cmd/driftwatch
+  artifacts:
+    paths:
+      - driftwatch
+    expire_in: 1 hour
+
+# Runs only on GitLab scheduled pipelines. Uses `once` so drift opens a real
+# merge request when DRIFTWATCH_TOKEN (a project access token) is present;
+# without it, Driftwatch falls back to a dry run automatically.
+drift-check:
+  stage: drift
+  needs: [compile]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - ./driftwatch once -config driftwatch.yaml

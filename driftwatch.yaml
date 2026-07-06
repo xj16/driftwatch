@@ -1,0 +1,34 @@
+# Driftwatch configuration.
+#
+# This default config runs fully offline: it reads "live" state from the bundled
+# JSON snapshot (the local demo provider) and, because no vcs.platform/token is
+# set, records drift as a dry-run instead of hitting a real API. Point provider
+# at "libvirt" and fill in vcs.* to wire it to real infrastructure.
+
+# Directories of committed infrastructure-as-code to treat as source of truth.
+terraform_dir: examples/terraform
+ansible_dir: examples/ansible
+
+# Live-state source: "local" (JSON snapshot) or "libvirt" (virsh, with local
+# fallback when virsh is unavailable).
+provider: local
+state_file: examples/state.json
+
+# Cron schedule for `driftwatch run`. Supports 5-field expressions and the
+# @hourly / @daily / "@every 15m" descriptors.
+schedule: "@every 15m"
+
+# Working tree where the drift-record branch is created, and the branch merge
+# requests target.
+repo_dir: .
+base_branch: main
+
+# Merge-request platform. Leave platform empty for a dry run. When set to
+# "github" or "gitlab", the API token is read from the environment variable
+# named by token_env (never stored in this file).
+vcs:
+  platform: ""        # "github" | "gitlab" | "" (dry run)
+  owner: xj16         # GitHub owner (org/user)
+  repo: driftwatch    # GitHub repository name
+  project: ""         # GitLab "namespace/project" path
+  token_env: DRIFTWATCH_TOKEN
