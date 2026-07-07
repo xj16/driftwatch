@@ -57,8 +57,11 @@ jobs:
     name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
-    # Only deploy from the canonical repo, not forks.
-    if: github.event_name == 'push' && github.repository == 'xj16/driftwatch'
+    # Deploy only on a manual run, so the automatic push build (which produces
+    # the downloadable artifact) stays green even before Pages is enabled in the
+    # repo settings. To publish: enable Pages (Settings > Pages > Source: GitHub
+    # Actions), then run this workflow via "Run workflow".
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'xj16/driftwatch'
     permissions:
       pages: write
       id-token: write
