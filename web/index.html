@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Driftwatch Playground — infrastructure drift, live in your browser</title>
+<meta name="description" content="Edit Terraform, Ansible and live-state JSON and watch Driftwatch's real Go drift engine diff them in-browser via WebAssembly. No server, no credentials." />
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-2: #0e141c;
+    --border: #1f2a37;
+    --border-strong: #2b3a4d;
+    --text: #d7e0ea;
+    --muted: #8496a8;
+    --accent: #4fd1c5;
+    --accent-2: #63b3ed;
+    --add: #34d399;
+    --remove: #f87171;
+    --mod: #fbbf24;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(79,209,197,0.08), transparent 60%),
+      radial-gradient(900px 500px at 0% 0%, rgba(99,179,237,0.06), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+  a { color: var(--accent-2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  header {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 28px 24px 8px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .logo {
+    width: 40px; height: 40px;
+    display: grid; place-items: center;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(79,209,197,0.25), rgba(99,179,237,0.18));
+    border: 1px solid var(--border-strong);
+    font-size: 22px;
+  }
+  h1 {
+    font-size: 26px;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  h1 .dim { color: var(--muted); font-weight: 500; }
+  .tagline {
+    color: var(--muted);
+    margin: 8px 0 0;
+    max-width: 760px;
+    font-size: 15px;
+  }
+  .badges { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: 999px;
+    padding: 4px 11px;
+  }
+  .badge b { color: var(--accent); font-weight: 600; }
+
+  .controls {
+    max-width: 1240px;
+    margin: 18px auto 0;
+    padding: 0 24px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .scenario-label { color: var(--muted); font-size: 13px; margin-right: 2px; }
+  button.chip {
+    font-family: var(--sans);
+    font-size: 13px;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 13px;
+    cursor: pointer;
+    transition: none;
+  }
+  button.chip:hover { border-color: var(--border-strong); background: #16202c; }
+  button.chip.active { border-color: var(--accent); color: var(--accent); }
+  .status {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ready { background: var(--add); box-shadow: 0 0 10px rgba(52,211,153,0.6); }
+  .dot.loading { background: var(--mod); }
+  .dot.error { background: var(--remove); }
+
+  main {
+    max-width: 1240px;
+    margin: 16px auto 40px;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 1080px) { main { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+
+  .pane, .result {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .pane-head .icon { font-size: 14px; }
+  .pane-head .title { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+  .pane-head .sub { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-left: auto; }
+  textarea {
+    width: 100%;
+    min-height: 260px;
+    resize: vertical;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    padding: 12px 14px;
+    tab-size: 2;
+  }
+  textarea::placeholder { color: #4a5a6a; }
+
+  .result {
+    grid-column: 1 / -1;
+    min-height: 220px;
+  }
+  .result-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+    flex-wrap: wrap;
+  }
+  .result-head .title { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .pill {
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+  .pill.added { color: var(--add); border-color: rgba(52,211,153,0.4); }
+  .pill.removed { color: var(--remove); border-color: rgba(248,113,113,0.4); }
+  .pill.modified { color: var(--mod); border-color: rgba(251,191,36,0.4); }
+  .pill.clean { color: var(--add); border-color: rgba(52,211,153,0.4); }
+  .fingerprint { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+  .diff {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    overflow-x: auto;
+    white-space: pre;
+    tab-size: 2;
+  }
+  .diff .l-add { color: var(--add); }
+  .diff .l-del { color: var(--remove); }
+  .diff .l-mod { color: var(--mod); }
+  .diff .l-ctx { color: var(--muted); }
+  .diff .l-hunk { color: var(--accent-2); }
+  .diff .l-file { color: #9db4c9; font-weight: 600; }
+  .clean-msg {
+    padding: 24px 16px;
+    color: var(--add);
+    font-family: var(--mono);
+    font-size: 13px;
+  }
+  .err-msg {
+    padding: 16px;
+    color: var(--remove);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    white-space: pre-wrap;
+  }
+  footer {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 8px 24px 40px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .kbd {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    color: var(--text);
+  }
+  .tab-row { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">🌊</div>
+      <div>
+        <h1>Driftwatch <span class="dim">· playground</span></h1>
+      </div>
+    </div>
+    <p class="tagline">
+      This runs Driftwatch's <b>real Go engine</b> — the exact <code>parse</code>,
+      <code>drift</code> and <code>normalize</code> packages — compiled to
+      WebAssembly. Edit any pane and the drift report recomputes live. Entirely
+      client-side: no server, no credentials, no data leaves your browser.
+    </p>
+    <div class="badges">
+      <span class="badge">🦫 <b>Go</b> → WASM</span>
+      <span class="badge">🔍 real diff engine</span>
+      <span class="badge">⚡ live on keystroke</span>
+      <span class="badge">🔒 100% client-side</span>
+    </div>
+  </header>
+
+  <div class="controls">
+    <span class="scenario-label">Scenario:</span>
+    <button class="chip active" data-scenario="prod3am">Someone resized prod at 3am</button>
+    <button class="chip" data-scenario="clean">No drift (in sync)</button>
+    <button class="chip" data-scenario="typeonly">Type-only (no false positive)</button>
+    <div class="status" id="status"><span class="dot loading" id="dot"></span><span id="statusText">loading engine…</span></div>
+  </div>
+
+  <main>
+    <section class="pane">
+      <div class="pane-head"><span class="icon">📄</span><span class="title">Terraform (committed)</span><span class="sub">*.tf · source of truth</span></div>
+      <textarea id="tf" spellcheck="false" placeholder="resource &quot;libvirt_domain&quot; &quot;web&quot; { ... }"></textarea>
+    </section>
+    <section class="pane">
+      <div class="pane-head"><span class="icon">📘</span><span class="title">Ansible (committed)</span><span class="sub">*.yml · source of truth</span></div>
+      <textarea id="ansible" spellcheck="false" placeholder="- hosts: all&#10;  tasks: ..."></textarea>
+    </section>
+    <section class="pane">
+      <div class="pane-head"><span class="icon">🛰️</span><span class="title">Live state (observed)</span><span class="sub">provider JSON · reality</span></div>
+      <textarea id="state" spellcheck="false" placeholder='{ "resources": [ ... ] }'></textarea>
+    </section>
+
+    <section class="result">
+      <div class="result-head">
+        <span class="title">Drift report</span>
+        <span class="pill added" id="p-added">+0 added</span>
+        <span class="pill modified" id="p-mod">~0 modified</span>
+        <span class="pill removed" id="p-rem">-0 removed</span>
+        <span class="fingerprint" id="fp"></span>
+      </div>
+      <div id="output"></div>
+    </section>
+  </main>
+
+  <footer>
+    Tip: edit the <span class="kbd">vcpu</span> or <span class="kbd">state</span> values and watch the diff update instantly.
+    &nbsp;·&nbsp; <a href="https://github.com/xj16/driftwatch">Source on GitHub →</a>
+  </footer>
+
+  <script src="wasm_exec.js"></script>
+  <script>
+  // ---- Scenario fixtures -----------------------------------------------------
+  const SCENARIOS = {
+    prod3am: {
+      tf: `resource "libvirt_domain" "web" {
+  name    = "web-server"
+  vcpu    = 2
+  memory  = 2048
+  running = true
+}
+
+resource "libvirt_domain" "db" {
+  name    = "db-server"
+  vcpu    = 4
+  memory  = 8192
+  running = true
+}
+
+resource "libvirt_network" "app_net" {
+  name = "app-net"
+  mode = "nat"
+}`,
+      ansible: `- name: base
+  hosts: all
+  tasks:
+    - name: nginx running
+      service:
+        name: nginx
+        state: started
+        enabled: true
+    - name: install curl
+      package:
+        name: curl
+        state: present`,
+      state: `{
+  "resources": [
+    { "address": "libvirt_domain.web",
+      "attributes": { "name": "web-server", "vcpu": "4", "memory": "2048", "running": "true" } },
+    { "address": "libvirt_domain.db",
+      "attributes": { "name": "db-server", "vcpu": "4", "memory": "8192", "running": "true" } },
+    { "address": "libvirt_domain.cache",
+      "attributes": { "name": "cache-server", "vcpu": "1", "memory": "1024", "running": "true" } },
+    { "address": "ansible_service.nginx",
+      "attributes": { "name": "nginx", "state": "stopped", "enabled": "true" } },
+    { "address": "ansible_package.curl",
+      "attributes": { "name": "curl", "state": "present" } }
+  ]
+}`
+    },
+    clean: {
+      tf: `resource "libvirt_domain" "web" {
+  name    = "web-server"
+  vcpu    = 2
+  memory  = 2048
+  running = true
+}`,
+      ansible: `- name: base
+  hosts: all
+  tasks:
+    - name: nginx running
+      service:
+        name: nginx
+        state: started`,
+      state: `{
+  "resources": [
+    { "address": "libvirt_domain.web",
+      "attributes": { "name": "web-server", "vcpu": "2", "memory": "2048", "running": "true" } },
+    { "address": "ansible_service.nginx",
+      "attributes": { "name": "nginx", "state": "started" } }
+  ]
+}`
+    },
+    typeonly: {
+      tf: `# Declared with native HCL types: number 2, bool true.
+resource "libvirt_domain" "web" {
+  name    = "web-server"
+  vcpu    = 2
+  memory  = 2048
+  running = true
+}`,
+      ansible: ``,
+      state: `{
+  "_comment": "Provider reports strings: '2.0', 'yes', quoted memory. Naively this looks like drift — Driftwatch normalizes it away.",
+  "resources": [
+    { "address": "libvirt_domain.web",
+      "attributes": { "name": "web-server", "vcpu": "2.0", "memory": "\\"2048\\"", "running": "yes" } }
+  ]
+}`
+    }
+  };
+
+  const tfEl = document.getElementById('tf');
+  const ansibleEl = document.getElementById('ansible');
+  const stateEl = document.getElementById('state');
+  const output = document.getElementById('output');
+  const dot = document.getElementById('dot');
+  const statusText = document.getElementById('statusText');
+  const fpEl = document.getElementById('fp');
+  const pAdded = document.getElementById('p-added');
+  const pMod = document.getElementById('p-mod');
+  const pRem = document.getElementById('p-rem');
+
+  let ready = false;
+
+  function setStatus(state, text) {
+    dot.className = 'dot ' + state;
+    statusText.textContent = text;
+  }
+
+  function loadScenario(name) {
+    const s = SCENARIOS[name];
+    if (!s) return;
+    tfEl.value = s.tf;
+    ansibleEl.value = s.ansible;
+    stateEl.value = s.state;
+    document.querySelectorAll('.chip').forEach(c =>
+      c.classList.toggle('active', c.dataset.scenario === name));
+    run();
+  }
+
+  function escapeHTML(s) {
+    return s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  }
+
+  // Colorize a real unified diff by line prefix.
+  function renderPatch(patch) {
+    const lines = patch.replace(/\n$/, '').split('\n');
+    return lines.map(line => {
+      const e = escapeHTML(line);
+      if (line.startsWith('--- ') || line.startsWith('+++ ')) return `<span class="l-file">${e}</span>`;
+      if (line.startsWith('@@')) return `<span class="l-hunk">${e}</span>`;
+      if (line.startsWith('+')) return `<span class="l-add">${e}</span>`;
+      if (line.startsWith('-')) return `<span class="l-del">${e}</span>`;
+      return `<span class="l-ctx">${e}</span>`;
+    }).join('\n');
+  }
+
+  function run() {
+    if (!ready) return;
+    let raw;
+    try {
+      raw = driftwatchDiff(tfEl.value, ansibleEl.value, stateEl.value);
+    } catch (e) {
+      output.innerHTML = `<div class="err-msg">engine error: ${escapeHTML(String(e))}</div>`;
+      return;
+    }
+    let res;
+    try { res = JSON.parse(raw); } catch (e) {
+      output.innerHTML = `<div class="err-msg">bad engine output</div>`;
+      return;
+    }
+
+    if (res.error) {
+      setStatus('error', 'parse error');
+      output.innerHTML = `<div class="err-msg">⚠ ${escapeHTML(res.error)}</div>`;
+      fpEl.textContent = '';
+      pAdded.textContent = '+– added'; pMod.textContent = '~– modified'; pRem.textContent = '-– removed';
+      return;
+    }
+
+    setStatus('ready', `${res.counts.declared} declared · ${res.counts.observed} observed`);
+    pAdded.textContent = `+${res.counts.added} added`;
+    pMod.textContent = `~${res.counts.modified} modified`;
+    pRem.textContent = `-${res.counts.removed} removed`;
+
+    if (!res.hasDrift) {
+      fpEl.textContent = '';
+      output.innerHTML = `<div class="clean-msg">✓ no drift — committed IaC matches live state.</div>`;
+      return;
+    }
+    fpEl.textContent = 'branch: driftwatch/' + res.fingerprint;
+    output.innerHTML = `<pre class="diff">${renderPatch(res.patch)}</pre>`;
+  }
+
+  // Debounce keystrokes so the WASM call doesn't run on every character.
+  let timer = null;
+  function scheduleRun() {
+    clearTimeout(timer);
+    timer = setTimeout(run, 120);
+  }
+  [tfEl, ansibleEl, stateEl].forEach(el => el.addEventListener('input', scheduleRun));
+  document.querySelectorAll('.chip').forEach(c =>
+    c.addEventListener('click', () => loadScenario(c.dataset.scenario)));
+
+  // ---- Boot the WASM engine --------------------------------------------------
+  (async function boot() {
+    setStatus('loading', 'loading engine…');
+    try {
+      const go = new Go();
+      const resp = await fetch('driftwatch.wasm');
+      const bytes = await resp.arrayBuffer();
+      const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+      go.run(instance); // registers window.driftwatchDiff, then blocks
+      ready = true;
+      setStatus('ready', 'engine ready');
+      loadScenario('prod3am');
+    } catch (e) {
+      setStatus('error', 'failed to load engine');
+      output.innerHTML = `<div class="err-msg">Could not load the WASM engine: ${escapeHTML(String(e))}\n\nServe this directory over HTTP (WASM will not load from file://):\n  python -m http.server -d web 8080</div>`;
+    }
+  })();
+  </script>
+</body>
+</html>

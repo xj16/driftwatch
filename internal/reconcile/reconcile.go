@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/xj16/driftwatch/internal/config"
 	"github.com/xj16/driftwatch/internal/drift"
@@ -83,6 +82,11 @@ func buildProvider(cfg config.Config) (provider.Provider, error) {
 			return nil, fmt.Errorf("provider libvirt unavailable and no state_file fallback configured")
 		}
 		return provider.NewLocalProvider(cfg.StateFile), nil
+	case "tfstate":
+		if cfg.StateFile == "" {
+			return nil, fmt.Errorf("provider tfstate requires state_file (a .tfstate or `terraform show -json` output)")
+		}
+		return provider.NewTFStateProvider(cfg.StateFile, cfg.TFStateAttributes...), nil
 	case "local", "":
 		return provider.NewLocalProvider(cfg.StateFile), nil
 	default:
@@ -182,18 +186,35 @@ func (r *Reconciler) recordAndOpen(ctx context.Context, report drift.Report) (st
 		return "", err
 	}
 
-	branch := fmt.Sprintf("driftwatch/%d", time.Now().Unix())
+	// Dedup: derive a stable branch name from the drift content so that a
+	// persistent drift reuses one branch/PR instead of spawning a fresh
+	// timestamped one on every tick. The fingerprint is over the canonical
+	// unified patch, which is deterministic for identical drift.
+	fingerprint := report.Fingerprint()
+	branch := fmt.Sprintf("driftwatch/%s", fingerprint)
 	relPath := "driftwatch-report.diff"
-	diffBody := report.UnifiedDiff()
+	reportBody := report.UnifiedDiff() // compact human summary, committed to the branch
+	patchBody := report.Patch()        // true unified diff, used for the MR body
 	msg := "chore(drift): record infrastructure drift\n\n" + report.Summary()
 
-	if _, err := repo.RecordDrift(branch, relPath, diffBody, msg, gitops.DefaultCommitter); err != nil {
+	if _, err := repo.RecordDrift(branch, relPath, reportBody, msg, gitops.DefaultCommitter); err != nil {
 		return "", err
+	}
+
+	// Push the drift branch to the remote before opening the MR, so the PR/MR
+	// references a ref the server can actually see. Skipped only when no remote
+	// is configured (e.g. a throwaway local demo repo), in which case the dry
+	// run still exercises the full local path.
+	if r.cfg.Remote != "" {
+		if err := repo.Push(r.cfg.Remote, branch); err != nil {
+			return "", fmt.Errorf("pushing drift branch %q to %q: %w", branch, r.cfg.Remote, err)
+		}
+		r.logger.Info("pushed drift branch", "remote", r.cfg.Remote, "branch", branch)
 	}
 
 	mr := vcs.MergeRequest{
 		Title:  "Infrastructure drift detected: " + report.Summary(),
-		Body:   "```diff\n" + diffBody + "```",
+		Body:   "```diff\n" + patchBody + "```",
 		Branch: branch,
 		Base:   r.cfg.BaseBranch,
 	}

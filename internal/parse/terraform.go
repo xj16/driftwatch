@@ -46,6 +46,13 @@ func TerraformFile(path string) ([]drift.Resource, error) {
 	return parseTerraform(src, path)
 }
 
+// TerraformBytes parses Terraform HCL from an in-memory source. filename is used
+// only for diagnostics. It lets callers (the WASM playground, tests) parse HCL
+// without a file on disk.
+func TerraformBytes(src []byte, filename string) ([]drift.Resource, error) {
+	return parseTerraform(src, filename)
+}
+
 // parseTerraform is the byte-level entry point, split out so tests can feed
 // source directly without touching the filesystem.
 func parseTerraform(src []byte, filename string) ([]drift.Resource, error) {

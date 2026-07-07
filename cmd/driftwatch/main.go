@@ -21,12 +21,13 @@ import (
 	"syscall"
 
 	"github.com/xj16/driftwatch/internal/config"
+	"github.com/xj16/driftwatch/internal/metrics"
 	"github.com/xj16/driftwatch/internal/reconcile"
 	"github.com/xj16/driftwatch/internal/scheduler"
 )
 
 // version is overridable at build time via -ldflags "-X main.version=...".
-var version = "0.1.0"
+var version = "0.2.0"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -152,9 +153,24 @@ func runContinuous(args []string, logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// Expose operational metrics + a liveness probe for the long-running
+	// service. Disabled when metrics_addr is empty.
+	reg := metrics.NewRegistry()
+	if cfg.MetricsAddr != "" {
+		srv := metrics.NewServer(cfg.MetricsAddr, reg)
+		go func() {
+			logger.Info("metrics server listening", "addr", cfg.MetricsAddr,
+				"endpoints", "/metrics /healthz")
+			if err := srv.Serve(ctx); err != nil {
+				logger.Error("metrics server error", "error", err)
+			}
+		}()
+	}
+
 	sched := scheduler.New(logger)
 	job := func(ctx context.Context) error {
-		_, err := r.Run(ctx)
+		res, err := r.Run(ctx)
+		reg.ObserveRun(len(res.Report.Changed()), res.MROpened, err)
 		return err
 	}
 	return sched.Run(ctx, cfg.Schedule, job)

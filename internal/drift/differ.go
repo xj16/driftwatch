@@ -1,11 +1,17 @@
 package drift
 
+import "github.com/xj16/driftwatch/internal/normalize"
+
 // Diff compares the declared resources (parsed from committed Terraform/Ansible)
 // against the observed resources (read from a live provider) and returns a
 // Report. Comparison is keyed by resource Address and is order-independent.
 //
 // A resource declared but not observed is Removed; observed but not declared is
 // Added; present on both sides with differing attributes is Modified.
+//
+// Attribute values are normalized (numeric equivalence, boolean spelling, quote
+// and whitespace trimming) before comparison, so type-only differences such as
+// 2 vs "2.0" or true vs "true" do not report as drift. See internal/normalize.
 func Diff(declared, observed []Resource) Report {
 	declaredByAddr := index(declared)
 	observedByAddr := index(observed)
@@ -54,14 +60,20 @@ func index(rs []Resource) map[string]Resource {
 
 // diffAttributes returns the attribute-level differences between two maps.
 // Keys present only on the declared side report an empty Observed; keys present
-// only on the observed side report an empty Declared.
+// only on the observed side report an empty Declared. Both keys and values are
+// normalized before comparison so formatting-only differences are not reported.
+// The reported Declared/Observed values are the normalized forms, keeping the
+// rendered diff canonical and stable.
 func diffAttributes(declared, observed map[string]string) []AttributeDiff {
-	var diffs []AttributeDiff
-	seen := make(map[string]bool, len(declared)+len(observed))
+	dn := normalize.Attributes(declared)
+	on := normalize.Attributes(observed)
 
-	for k, dv := range declared {
+	var diffs []AttributeDiff
+	seen := make(map[string]bool, len(dn)+len(on))
+
+	for k, dv := range dn {
 		seen[k] = true
-		ov, ok := observed[k]
+		ov, ok := on[k]
 		if !ok {
 			diffs = append(diffs, AttributeDiff{Key: k, Declared: dv})
 			continue
@@ -70,7 +82,7 @@ func diffAttributes(declared, observed map[string]string) []AttributeDiff {
 			diffs = append(diffs, AttributeDiff{Key: k, Declared: dv, Observed: ov})
 		}
 	}
-	for k, ov := range observed {
+	for k, ov := range on {
 		if seen[k] {
 			continue
 		}

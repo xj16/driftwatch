@@ -1,0 +1,11 @@
+# Keep the build context lean: the CLI image needs none of these.
+.git
+.github
+web/
+*.wasm
+coverage.txt
+*.log
+driftwatch
+driftwatch.exe
+CHANGELOG.md
+README.md

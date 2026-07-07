@@ -1,0 +1,9 @@
++ resource "ansible_package.redis" (present live, undeclared in Git)
+~ resource "ansible_service.nginx"
+    - state = "started"
+    + state = "stopped"
++ resource "libvirt_domain.cache" (present live, undeclared in Git)
+~ resource "libvirt_domain.web"
+    - vcpu = "2"
+    + vcpu = "4"
+- resource "libvirt_network.app_net" (declared in Git, missing live)

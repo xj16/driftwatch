@@ -16,15 +16,29 @@ type Config struct {
 	TerraformDir string `yaml:"terraform_dir"`
 	// AnsibleDir is the directory of committed playbooks to reconcile.
 	AnsibleDir string `yaml:"ansible_dir"`
-	// StateFile is the LocalProvider JSON snapshot of live state.
+	// StateFile is the live-state input. For the "local" provider it is a JSON
+	// snapshot in the drift.Resource shape; for the "tfstate" provider it is a
+	// .tfstate file or the output of `terraform show -json`.
 	StateFile string `yaml:"state_file"`
+	// TFStateAttributes optionally restricts which Terraform-state attributes
+	// are compared (the "tfstate" provider only). Empty means all attributes.
+	// Terraform state carries many computed attributes (ids, timestamps) that
+	// are not declared in HCL; an allowlist avoids spurious drift on them.
+	TFStateAttributes []string `yaml:"tfstate_attributes"`
 	// Schedule is a cron expression (robfig/cron) controlling reconcile ticks.
 	Schedule string `yaml:"schedule"`
+	// MetricsAddr is the listen address for the /metrics and /healthz endpoints
+	// exposed by `driftwatch run` (e.g. ":9090"). Empty disables the endpoints.
+	MetricsAddr string `yaml:"metrics_addr"`
 	// RepoDir is the working tree the drift record branch is created in.
 	RepoDir string `yaml:"repo_dir"`
+	// Remote is the git remote the drift branch is pushed to before a merge
+	// request is opened (e.g. "origin"). Empty disables the push, so a merge
+	// request references a purely local branch — useful for demos and tests.
+	Remote string `yaml:"remote"`
 	// BaseBranch is the branch merge requests target.
 	BaseBranch string `yaml:"base_branch"`
-	// Provider selects the live-state source: "local" or "libvirt".
+	// Provider selects the live-state source: "local", "libvirt", or "tfstate".
 	Provider string `yaml:"provider"`
 	// VCS configures the merge-request platform.
 	VCS VCSConfig `yaml:"vcs"`
@@ -53,6 +67,7 @@ func Default() Config {
 		AnsibleDir:   "examples/ansible",
 		StateFile:    "examples/state.json",
 		Schedule:     "@hourly",
+		MetricsAddr:  ":9090",
 		RepoDir:      ".",
 		BaseBranch:   "main",
 		Provider:     "local",
@@ -82,11 +97,13 @@ func (c Config) Validate() error {
 	if c.TerraformDir == "" && c.AnsibleDir == "" {
 		return fmt.Errorf("config: at least one of terraform_dir or ansible_dir must be set")
 	}
-	if c.Provider != "local" && c.Provider != "libvirt" {
-		return fmt.Errorf("config: provider must be \"local\" or \"libvirt\", got %q", c.Provider)
+	switch c.Provider {
+	case "local", "libvirt", "tfstate":
+	default:
+		return fmt.Errorf("config: provider must be \"local\", \"libvirt\", or \"tfstate\", got %q", c.Provider)
 	}
-	if c.Provider == "local" && c.StateFile == "" {
-		return fmt.Errorf("config: state_file is required when provider is \"local\"")
+	if (c.Provider == "local" || c.Provider == "tfstate") && c.StateFile == "" {
+		return fmt.Errorf("config: state_file is required when provider is %q", c.Provider)
 	}
 	switch c.VCS.Platform {
 	case "", "github", "gitlab":

@@ -9,18 +9,29 @@
 terraform_dir: examples/terraform
 ansible_dir: examples/ansible
 
-# Live-state source: "local" (JSON snapshot) or "libvirt" (virsh, with local
-# fallback when virsh is unavailable).
+# Live-state source: "local" (JSON snapshot), "libvirt" (virsh, with local
+# fallback when virsh is unavailable), or "tfstate" (a .tfstate file or the
+# output of `terraform show -json`).
 provider: local
 state_file: examples/state.json
+
+# For provider: tfstate — optionally restrict the compared attributes so
+# Terraform's computed attributes (ids, timestamps) don't show as drift.
+# tfstate_attributes: [name, vcpu, memory, running]
 
 # Cron schedule for `driftwatch run`. Supports 5-field expressions and the
 # @hourly / @daily / "@every 15m" descriptors.
 schedule: "@every 15m"
 
-# Working tree where the drift-record branch is created, and the branch merge
-# requests target.
+# Listen address for the /metrics and /healthz endpoints exposed by
+# `driftwatch run`. Set to "" to disable.
+metrics_addr: ":9090"
+
+# Working tree where the drift-record branch is created, the remote it is pushed
+# to before opening the MR (empty disables the push, e.g. for local demos), and
+# the branch merge requests target.
 repo_dir: .
+remote: ""          # e.g. "origin"; empty = don't push (dry/local runs)
 base_branch: main
 
 # Merge-request platform. Leave platform empty for a dry run. When set to

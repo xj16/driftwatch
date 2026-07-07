@@ -51,10 +51,22 @@ func (p *LocalProvider) Read(ctx context.Context) ([]drift.Resource, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading state file %s: %w", p.Path, err)
 	}
+	return decodeStateJSON(raw, "local:"+p.Path)
+}
 
+// ParseStateJSON decodes a local-provider state snapshot from an in-memory JSON
+// document into resources. It is the file-less counterpart of LocalProvider.Read
+// used by the WASM playground and tests.
+func ParseStateJSON(raw []byte) ([]drift.Resource, error) {
+	return decodeStateJSON(raw, "local:inline")
+}
+
+// decodeStateJSON is the shared decoder for both the file- and bytes-based
+// entry points.
+func decodeStateJSON(raw []byte, source string) ([]drift.Resource, error) {
 	var sf stateFile
 	if err := json.Unmarshal(raw, &sf); err != nil {
-		return nil, fmt.Errorf("parsing state file %s: %w", p.Path, err)
+		return nil, fmt.Errorf("parsing state json: %w", err)
 	}
 
 	resources := make([]drift.Resource, 0, len(sf.Resources))
@@ -72,7 +84,7 @@ func (p *LocalProvider) Read(ctx context.Context) ([]drift.Resource, error) {
 			Type:       r.Type,
 			Name:       r.Name,
 			Attributes: attrs,
-			Source:     "local:" + p.Path,
+			Source:     source,
 		})
 	}
 	sort.Slice(resources, func(i, j int) bool {

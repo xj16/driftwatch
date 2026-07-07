@@ -1,0 +1,71 @@
+name: Demo (WASM playground)
+
+# Builds the browser playground: compiles the parse+drift+normalize core to
+# WebAssembly and publishes web/ as a Pages site + a downloadable artifact.
+# Runs on pushes to main and can be triggered manually.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "cmd/driftwatch-wasm/**"
+      - "internal/**"
+      - "web/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/demo.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build WASM bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+          cache: true
+
+      - name: Compile playground to WASM
+        run: |
+          GOOS=js GOARCH=wasm go build -o web/driftwatch.wasm ./cmd/driftwatch-wasm
+          # Ship Go's matching JS loader alongside the module.
+          cp "$(go env GOROOT)/misc/wasm/wasm_exec.js" web/wasm_exec.js
+          ls -la web/
+
+      - name: Sanity-check the bundle is non-empty
+        run: test -s web/driftwatch.wasm && test -s web/wasm_exec.js
+
+      - name: Upload playground artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: driftwatch-playground
+          path: web/
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    # Only deploy from the canonical repo, not forks.
+    if: github.event_name == 'push' && github.repository == 'xj16/driftwatch'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

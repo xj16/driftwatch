@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/xj16/driftwatch/internal/drift"
+	"github.com/xj16/driftwatch/internal/normalize"
 )
 
 // LibvirtProvider reads live domain (VM) state from a local libvirt daemon by
@@ -110,6 +111,18 @@ func (p *LibvirtProvider) readDomain(ctx context.Context, name string) (drift.Re
 	stateOut, _ := p.virsh(ctx, "domstate", name)
 	running := strings.TrimSpace(string(stateOut)) == "running"
 
+	// Canonicalize memory to whole MiB so it compares cleanly against the
+	// Terraform libvirt provider, which declares `memory` in MiB. libvirt XML
+	// reports memory in KiB by default; honor an explicit unit if present.
+	unit := dom.Memory.Unit
+	if unit == "" {
+		unit = "KiB"
+	}
+	memory := fmt.Sprintf("%d", dom.Memory.Value)
+	if mib, ok := normalize.MemoryMiB(memory, unit); ok {
+		memory = mib
+	}
+
 	return drift.Resource{
 		Address: "libvirt_domain." + name,
 		Type:    "libvirt_domain",
@@ -117,7 +130,7 @@ func (p *LibvirtProvider) readDomain(ctx context.Context, name string) (drift.Re
 		Attributes: map[string]string{
 			"name":    dom.Name,
 			"vcpu":    fmt.Sprintf("%d", dom.VCPU),
-			"memory":  fmt.Sprintf("%d", dom.Memory.Value),
+			"memory":  memory,
 			"running": fmt.Sprintf("%t", running),
 		},
 		Source: "libvirt",

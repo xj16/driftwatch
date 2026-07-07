@@ -1,0 +1,22 @@
+--- a/ansible_package.redis
++++ b/ansible_package.redis
+@@ -0,0 +1,1 @@
++resource ansible_package.redis is present live but undeclared in Git
+--- a/ansible_service.nginx
++++ b/ansible_service.nginx
+@@ -1,1 +1,1 @@
+-state = "started"
++state = "stopped"
+--- a/libvirt_domain.cache
++++ b/libvirt_domain.cache
+@@ -0,0 +1,1 @@
++resource libvirt_domain.cache is present live but undeclared in Git
+--- a/libvirt_domain.web
++++ b/libvirt_domain.web
+@@ -1,1 +1,1 @@
+-vcpu = "2"
++vcpu = "4"
+--- a/libvirt_network.app_net
++++ b/libvirt_network.app_net
+@@ -1,1 +0,0 @@
+-resource libvirt_network.app_net is declared in Git but missing live

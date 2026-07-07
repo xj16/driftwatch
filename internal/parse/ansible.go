@@ -74,6 +74,13 @@ func AnsibleFile(path string) ([]drift.Resource, error) {
 	return parseAnsible(src, path)
 }
 
+// AnsibleBytes parses an Ansible playbook from an in-memory source. filename is
+// used only for diagnostics. It lets callers (the WASM playground, tests) parse
+// a playbook without a file on disk.
+func AnsibleBytes(src []byte, filename string) ([]drift.Resource, error) {
+	return parseAnsible(src, filename)
+}
+
 // parseAnsible is the byte-level entry point for the Ansible parser.
 func parseAnsible(src []byte, filename string) ([]drift.Resource, error) {
 	var plays []ansiblePlay

@@ -37,6 +37,20 @@ jobs:
       - name: Test (race + coverage)
         run: go test -race -coverprofile=coverage.txt -covermode=atomic ./...
 
+      - name: Report total coverage
+        run: |
+          go tool cover -func=coverage.txt | tail -1
+          pct=$(go tool cover -func=coverage.txt | tail -1 | awk '{print $3}')
+          echo "Total coverage: $pct"
+          echo "### Coverage: $pct" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: coverage.txt
+          fail_ci_if_error: false
+        continue-on-error: true
+
       - name: Smoke test - driftwatch check detects seeded drift
         run: |
           go build -o driftwatch ./cmd/driftwatch

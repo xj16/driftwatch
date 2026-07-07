@@ -9,6 +9,8 @@
 package drift
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -125,6 +127,16 @@ func (rep Report) Summary() string {
 		}
 	}
 	return fmt.Sprintf("%d added, %d modified, %d removed", added, modified, removed)
+}
+
+// Fingerprint returns a short, stable content hash of the drift. Two runs that
+// observe the same drift produce the same fingerprint, so a long-running
+// service can reuse a single branch/PR (driftwatch/<fingerprint>) while the
+// drift persists instead of opening a fresh PR on every scheduler tick. The
+// hash is taken over the canonical unified patch, which is deterministic.
+func (rep Report) Fingerprint() string {
+	sum := sha256.Sum256([]byte(rep.Patch()))
+	return hex.EncodeToString(sum[:])[:12]
 }
 
 // UnifiedDiff renders the drift as a Git-style unified diff suitable for a

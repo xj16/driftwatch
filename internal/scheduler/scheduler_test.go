@@ -41,11 +41,16 @@ func TestSchedulerRunsJobAndStops(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		done <- s.Run(ctx, "@every 100ms", job)
+		done <- s.Run(ctx, "@every 50ms", job)
 	}()
 
-	// Let a couple of ticks fire, then cancel.
-	time.Sleep(350 * time.Millisecond)
+	// Poll until the job has fired at least once rather than sleeping a fixed
+	// amount: cron's first tick lands one interval after Start(), and timer
+	// granularity varies across platforms, so a fixed sleep is inherently racy.
+	deadline := time.Now().Add(3 * time.Second)
+	for atomic.LoadInt32(&count) < 1 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	cancel()
 
 	select {

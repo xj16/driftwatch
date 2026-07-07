@@ -1,0 +1,44 @@
+name: "Driftwatch drift gate"
+description: >-
+  Fail a CI job when live infrastructure has drifted from committed
+  Terraform/Ansible. Wraps `driftwatch check` so any repo can add an
+  infrastructure-drift gate in a few lines.
+author: "xj16"
+branding:
+  icon: "git-pull-request"
+  color: "blue"
+
+inputs:
+  config:
+    description: "Path to the driftwatch.yaml config file."
+    required: false
+    default: "driftwatch.yaml"
+  version:
+    description: "Driftwatch version (git ref) to build from."
+    required: false
+    default: "main"
+  working-directory:
+    description: "Directory to run the check in."
+    required: false
+    default: "."
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: "1.22"
+
+    - name: Install driftwatch
+      shell: bash
+      run: |
+        go install "github.com/xj16/driftwatch/cmd/driftwatch@${{ inputs.version }}"
+        echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+    - name: Run drift check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        # `check` exits non-zero on drift, failing the job — exactly the gate.
+        driftwatch check -config "${{ inputs.config }}"
